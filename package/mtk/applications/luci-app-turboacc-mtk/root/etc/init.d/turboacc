@@ -66,8 +66,28 @@ start_service() {
 	esac
 
 	local fullcone
-	config_get "fullcone" "config" "fullcone" "2"
-	echo "$fullcone" > /proc/sys/net/netfilter/nf_conntrack_nat_mode
+	config_get "fullcone" "config" "fullcone" "1"
+	case "$fullcone" in
+	1)
+		lsmod | grep -q "nft_fullcone" || modprobe "nft_fullcone" 2>/dev/null
+		uci -q set "firewall.@defaults[0].fullcone=1"
+		echo "0" > /proc/sys/net/netfilter/nf_conntrack_nat_mode 2>/dev/null
+		;;
+	2)
+		if lsmod | grep -q "nft_fullcone"; then
+			rmmod "nft_fullcone" 2>/dev/null
+		fi
+		uci -q set "firewall.@defaults[0].fullcone=0"
+		echo "2" > /proc/sys/net/netfilter/nf_conntrack_nat_mode 2>/dev/null
+		;;
+	*)
+		if lsmod | grep -q "nft_fullcone"; then
+			rmmod "nft_fullcone" 2>/dev/null
+		fi
+		uci -q set "firewall.@defaults[0].fullcone=0"
+		echo "0" > /proc/sys/net/netfilter/nf_conntrack_nat_mode 2>"/dev/null"
+		;;
+	esac
 
 	local tcpcca
 	config_get "tcpcca" "config" "tcpcca" "cubic"
