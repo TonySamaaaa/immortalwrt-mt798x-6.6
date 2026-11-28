@@ -13,6 +13,14 @@ PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
 
+-include $(TOPDIR)/.config
+
+FANCONTROL_INVERTED_PROFILES:=DEVICE_bananapi_bpi-r3 DEVICE_bananapi_bpi-r3-mini
+FANCONTROL_TARGET_PROFILE:=$(call qstrip,$(CONFIG_TARGET_PROFILE))
+ifneq ($(filter $(FANCONTROL_INVERTED_PROFILES),$(FANCONTROL_TARGET_PROFILE)),)
+  FANCONTROL_INVERT_PATCH:=./patches/100-bpi-r3-invert-speed.patch
+endif
+
 define Package/fancontrol
   SECTION:=utils
   CATEGORY:=Utilities
@@ -26,6 +34,7 @@ endef
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
 	$(CP) ./src/* $(PKG_BUILD_DIR)
+	$(if $(FANCONTROL_INVERT_PATCH),patch -d $(PKG_BUILD_DIR) -p1 < $(FANCONTROL_INVERT_PATCH))
 endef
 
 MAKE_FLAGS += \

@@ -26,9 +26,9 @@ return view.extend({
 		// 温度文件
 		o = s.option(form.Value, 'thermal_file', _('Thermal File'), _('Thermal File'));
 		// o.placeholder = '/sys/devices/virtual/thermal/thermal_zone0/temp';
-		var temp_div = uci.get('fancontrol', 'settings', 'temp_div');
-		var temp = parseInt(await fs.read(uci.get('fancontrol', 'settings', 'thermal_file')));
-		if (temp_div > 0 && temp > 0) {
+		var temp_div = parseInt(uci.get('fancontrol', 'settings', 'temp_div'), 10);
+		var temp = parseInt(await fs.read(uci.get('fancontrol', 'settings', 'thermal_file')), 10);
+		if (Number.isFinite(temp_div) && temp_div > 0 && Number.isFinite(temp) && temp > 0) {
 			o.description = _('Current temperature:') + ' <b>' + (temp / temp_div) + '°C</b>';
 		} else {
 			o.description = _('Thermal File');
@@ -36,8 +36,12 @@ return view.extend({
 
 		o = s.option(form.Value, 'fan_file', _('Fan File'), _('Fan Speed File'));
 		// o.placeholder = '/sys/devices/virtual/thermal/cooling_device0/cur_state';
-		var speed = parseInt(await fs.read(uci.get('fancontrol', 'settings', 'fan_file')));
-		o.description = _('Current speed:') + ' <b>' + (speed) + '</b>';
+		var speed = parseInt(await fs.read(uci.get('fancontrol', 'settings', 'fan_file')), 10);
+		if (Number.isFinite(speed)) {
+			o.description = _('Current speed:') + ' <b>' + speed + '</b>';
+		} else {
+			o.description = _('Current speed: Unknown');
+		}
 
 		o = s.option(form.Value, 'start_speed', _('Initial Speed'), _('Please enter the initial speed for fan startup.'));
 		o.placeholder = '35';

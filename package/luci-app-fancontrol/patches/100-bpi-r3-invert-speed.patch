@@ -1,0 +1,15 @@
+diff --git a/htdocs/luci-static/resources/view/fancontrol.js b/htdocs/luci-static/resources/view/fancontrol.js
+--- a/htdocs/luci-static/resources/view/fancontrol.js
++++ b/htdocs/luci-static/resources/view/fancontrol.js
+@@ -38,8 +38,9 @@
+ 		o = s.option(form.Value, 'fan_file', _('Fan File'), _('Fan Speed File'));
+ 		// o.placeholder = '/sys/devices/virtual/thermal/cooling_device0/cur_state';
+ 		var speed = parseInt(await fs.read(uci.get('fancontrol', 'settings', 'fan_file')), 10);
+-		if (Number.isFinite(speed)) {
+-			o.description = _('Current speed:') + ' <b>' + speed + '</b>';
++		var maxSpeed = parseInt(uci.get('fancontrol', 'settings', 'max_speed'), 10);
++		if (Number.isFinite(speed) && Number.isFinite(maxSpeed)) {
++			o.description = _('Current speed:') + ' <b>' + (maxSpeed - speed) + '</b>';
+ 		} else {
+ 			o.description = _('Current speed: Unknown');
+ 		}

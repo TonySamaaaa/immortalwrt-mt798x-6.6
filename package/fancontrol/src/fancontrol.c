@@ -17,6 +17,7 @@ int start_temp = 45;    // -t
 int max_speed = 255;    // -m
 int temp_div = 1000;    // -d
 int debug_mode = 0;     // -D
+static volatile sig_atomic_t termination_requested;
 
 /**
  * 底层读文件
@@ -94,6 +95,9 @@ int set_fanspeed(int fan_speed ,char* fan_file) {
  * 计算风扇转速
  */
 int calculate_speed(int current_temp ,int max_temp ,int min_temp ,int max_speed ,int min_speed) {
+    if (max_temp <= min_temp) {
+        return 0;
+    }
     if (current_temp < min_temp) {
         return 0;
     }
@@ -116,9 +120,8 @@ static int file_exist(const char* name) {
  *  信号处理函数
  */
 void handle_termination(int signum) {
-    // 设置风扇转速为 0
-    set_fanspeed(0 ,fan_file);
-    exit(EXIT_SUCCESS); // 优雅地退出程序
+    (void)signum;
+    termination_requested = 1;
 }
 
 /**
@@ -136,6 +139,7 @@ void register_signal_handlers( ) {
 /**
  * 主函数
  */
+#ifndef FANCONTROL_TEST
 int main(int argc ,char* argv[ ]) {
     // 解析命令行选项
     int opt;
@@ -184,7 +188,7 @@ int main(int argc ,char* argv[ ]) {
     register_signal_handlers( );
 
     // 监控风扇
-    while (1) {
+    while (!termination_requested) {
         int temperature = get_temperature(thermal_file ,temp_div);
         // 有效温度时设置风扇速度
         if (temperature > 0) {
@@ -194,7 +198,11 @@ int main(int argc ,char* argv[ ]) {
         if (debug_mode) {
             fprintf(stdout ,"Temperature: %d°C, Fan Speed: %d\n" ,get_temperature(thermal_file ,temp_div) ,get_fanspeed(fan_file));
         }
-        sleep(5);
+        if (!termination_requested) {
+            sleep(5);
+        }
     }
+    set_fanspeed(0 ,fan_file);
     return 0;
 }
+#endif

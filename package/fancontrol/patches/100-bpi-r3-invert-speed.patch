@@ -1,0 +1,25 @@
+diff --git a/fancontrol.c b/fancontrol.c
+--- a/fancontrol.c
++++ b/fancontrol.c
+@@ -98,12 +98,12 @@ int calculate_speed(int current_temp ,int max_temp ,int min_temp ,int max_speed
+     if (max_temp <= min_temp) {
+-        return 0;
++        return max_speed;
+     }
+     if (current_temp < min_temp) {
+-        return 0;
++        return max_speed;
+     }
+     int fan_speed = ( current_temp - min_temp ) * ( max_speed - min_speed ) / ( max_temp - min_temp ) + min_speed;
+     if (fan_speed > max_speed) {
+         fan_speed = max_speed;
+     }
+-    return fan_speed;
++    return max_speed - fan_speed;
+ }
+@@ -199,1 +199,1 @@
+-            fprintf(stdout ,"Temperature: %d°C, Fan Speed: %d\n" ,get_temperature(thermal_file ,temp_div) ,get_fanspeed(fan_file));
++            fprintf(stdout ,"Temperature: %d°C, Fan Speed: %d\n" ,get_temperature(thermal_file ,temp_div) ,max_speed - get_fanspeed(fan_file));
+@@ -205,1 +205,1 @@
+-    set_fanspeed(0 ,fan_file);
++    set_fanspeed(max_speed ,fan_file);
