@@ -1,14 +1,3 @@
-diff -u -r a/include/net/netfilter/nf_conntrack.h b/include/net/netfilter/nf_conntrack.h
---- a/include/net/netfilter/nf_conntrack.h	2024-09-23 16:54:41.816648444 +0800
-+++ b/include/net/netfilter/nf_conntrack.h	2024-09-24 11:08:24.539452033 +0800
-@@ -319,6 +319,7 @@
- 	skb_set_nfct(skb, (unsigned long)ct | info);
- }
- 
-+extern unsigned int nf_conntrack_nat_mode;
- #define NF_CT_STAT_INC(net, count)	  __this_cpu_inc((net)->ct.stat->count)
- #define NF_CT_STAT_INC_ATOMIC(net, count) this_cpu_inc((net)->ct.stat->count)
- #define NF_CT_STAT_ADD_ATOMIC(net, count, v) this_cpu_add((net)->ct.stat->count, (v))
 diff -u -r a/include/net/netfilter/nf_nat_masquerade.h b/include/net/netfilter/nf_nat_masquerade.h
 --- a/include/net/netfilter/nf_nat_masquerade.h	2024-09-23 16:54:41.816648444 +0800
 +++ b/include/net/netfilter/nf_nat_masquerade.h	2024-09-24 11:09:05.469757516 +0800
@@ -31,19 +20,14 @@ diff -u -r a/include/uapi/linux/sysctl.h b/include/uapi/linux/sysctl.h
  };
  
  /* /proc/sys/net/ipv4 */
-diff -u -r a/net/netfilter/nf_conntrack_core.c b/net/netfilter/nf_conntrack_core.c
---- a/net/netfilter/nf_conntrack_core.c	2024-09-23 16:54:42.376648456 +0800
-+++ b/net/netfilter/nf_conntrack_core.c	2024-09-24 11:09:44.740054155 +0800
-@@ -78,6 +78,9 @@
- static DEFINE_SPINLOCK(nf_conntrack_locks_all_lock);
- static __read_mostly bool nf_conntrack_locks_all;
+--- a/include/net/netns/conntrack.h
++++ b/include/net/netns/conntrack.h
+@@ -100,4 +100,5 @@ struct netns_ct {
+ 	u8			sysctl_tstamp;
+ 	u8			sysctl_checksum;
++	u8			sysctl_nat_mode;
  
-+unsigned int nf_conntrack_nat_mode __read_mostly = 1;
-+EXPORT_SYMBOL(nf_conntrack_nat_mode);
-+
- /* serialize hash resizes and nf_ct_iterate_cleanup */
- static DEFINE_MUTEX(nf_conntrack_mutex);
- 
+ 	struct ip_conntrack_stat __percpu *stat;
 diff -u -r a/net/netfilter/nf_conntrack_standalone.c b/net/netfilter/nf_conntrack_standalone.c
 --- a/net/netfilter/nf_conntrack_standalone.c	2024-09-23 16:54:42.386648456 +0800
 +++ b/net/netfilter/nf_conntrack_standalone.c	2024-09-24 10:00:08.851917060 +0800
@@ -55,20 +39,33 @@ diff -u -r a/net/netfilter/nf_conntrack_standalone.c b/net/netfilter/nf_conntrac
  	NF_SYSCTL_CT_ACCT,
  	NF_SYSCTL_CT_HELPER,
  #ifdef CONFIG_NF_CONNTRACK_EVENTS
-@@ -704,6 +705,13 @@
+@@ -704,6 +705,15 @@
  		.maxlen		= sizeof(int),
  		.mode		= 0644,
  		.proc_handler	= proc_dointvec,
 +	},
 +	[NF_SYSCTL_CT_NAT_MODE] = {
 +		.procname	= "nf_conntrack_nat_mode",
-+		.data		= &nf_conntrack_nat_mode,
-+		.maxlen		= sizeof(int),
++		.data		= &init_net.ct.sysctl_nat_mode,
++		.maxlen		= sizeof(u8),
 +		.mode		= 0644,
-+		.proc_handler	= proc_dointvec,
++		.proc_handler	= proc_dou8vec_minmax,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_ONE,
  	},
  	[NF_SYSCTL_CT_ACCT] = {
  		.procname	= "nf_conntrack_acct",
+@@ -1169,3 +1169,4 @@ static int nf_conntrack_standalone_init_sysctl(struct net *net)
+ 	table[NF_SYSCTL_CT_COUNT].data = &cnet->count;
++	table[NF_SYSCTL_CT_NAT_MODE].data = &net->ct.sysctl_nat_mode;
+ 	table[NF_SYSCTL_CT_CHECKSUM].data = &net->ct.sysctl_checksum;
+ 	table[NF_SYSCTL_CT_LOG_INVALID].data = &net->ct.sysctl_log_invalid;
+@@ -1245,4 +1245,5 @@ static int nf_conntrack_pernet_init(struct net *net)
+ 	net->ct.sysctl_checksum = 1;
++	net->ct.sysctl_nat_mode = 1;
+ 
+ 	ret = nf_conntrack_standalone_init_sysctl(net);
+ 	if (ret < 0)
 --- a/net/netfilter/nf_nat_masquerade.c
 +++ b/net/netfilter/nf_nat_masquerade.c
 @@ -8,6 +8,9 @@
@@ -211,15 +208,14 @@ diff -u -r a/net/netfilter/nf_conntrack_standalone.c b/net/netfilter/nf_conntrac
  unsigned int
  nf_nat_masquerade_ipv4(struct sk_buff *skb, unsigned int hooknum,
  		       const struct nf_nat_range2 *range,
-@@ -60,6 +186,72 @@ nf_nat_masquerade_ipv4(struct sk_buff *s
+@@ -60,6 +186,71 @@ nf_nat_masquerade_ipv4(struct sk_buff *s
  	if (nat)
  		nat->masq_index = out->ifindex;
  
 +/* RFC 4787 - 4.2.2.  Port Parity
 +   i.e., an even port will be mapped to an even port, and an odd port will be mapped to an odd port.*/
-+extern unsigned int nf_conntrack_nat_mode;
 +#define CHECK_PORT_PARITY(a, b) ((a%2)==(b%2))
-+       if (nf_conntrack_nat_mode != 0 /* nat_mode == full cone */
++       if (nf_ct_net(ct)->ct.sysctl_nat_mode != 0 /* nat_mode == full cone */
 +           && (nfct_help(ct) == NULL || nfct_help(ct)->helper == NULL)
 +           && nf_ct_protonum(ct) == IPPROTO_UDP) {
 +               unsigned int ret;
@@ -284,7 +280,7 @@ diff -u -r a/net/netfilter/nf_conntrack_standalone.c b/net/netfilter/nf_conntrac
  	/* Transfer from original range. */
  	memset(&newrange.min_addr, 0, sizeof(newrange.min_addr));
  	memset(&newrange.max_addr, 0, sizeof(newrange.max_addr));
-@@ -347,6 +539,7 @@ EXPORT_SYMBOL_GPL(nf_nat_masquerade_inet
+@@ -347,5 +539,6 @@ EXPORT_SYMBOL_GPL(nf_nat_masquerade_inet
  
  void nf_nat_masquerade_inet_unregister_notifiers(void)
  {

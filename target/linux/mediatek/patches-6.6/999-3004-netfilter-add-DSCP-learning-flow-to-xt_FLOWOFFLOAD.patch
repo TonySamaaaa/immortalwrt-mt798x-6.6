@@ -21,11 +21,11 @@ Signed-off-by: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
  net/netfilter/nf_conntrack_core.c             |  3 +
  net/netfilter/nf_conntrack_netlink.c          |  2 +
  net/netfilter/nf_conntrack_qos.c              | 24 ++++++++
- net/netfilter/nf_conntrack_standalone.c       | 27 ++++++++
+ net/netfilter/nf_conntrack_standalone.c       | 28 ++++++++
  net/netfilter/nf_flow_table_core.c            |  2 +
  net/netfilter/nf_flow_table_offload.c         |  7 ++-
  net/netfilter/xt_FLOWOFFLOAD.c                | 46 ++++++++++++++
- 15 files changed, 202 insertions(+), 4 deletions(-)
+ 15 files changed, 203 insertions(+), 4 deletions(-)
  create mode 100644 include/net/netfilter/nf_conntrack_qos.h
  create mode 100644 net/netfilter/nf_conntrack_qos.c
 
@@ -393,6 +393,10 @@ index 05b99e0..52d10b9 100644
  #ifdef CONFIG_NF_CONNTRACK_EVENTS
  	[NF_SYSCTL_CT_EVENTS] = {
  		.procname	= "nf_conntrack_events",
+@@ -1091,2 +1091,3 @@ static int nf_conntrack_standalone_init_sysctl(struct net *net)
+ 	table[NF_SYSCTL_CT_ACCT].data = &net->ct.sysctl_acct;
++	table[NF_SYSCTL_CT_QOS].data = &net->ct.sysctl_qos;
+ #ifdef CONFIG_NF_CONNTRACK_EVENTS
 diff --git a/net/netfilter/nf_flow_table_core.c b/net/netfilter/nf_flow_table_core.c
 index bad3307..36af939 100644
 --- a/net/netfilter/nf_flow_table_core.c
@@ -527,4 +531,3 @@ index 2333cf8..d858f87 100644
  		ct->proto.tcp.seen[1].flags |= IP_CT_TCP_FLAG_BE_LIBERAL;
 -- 
 2.45.2
-
